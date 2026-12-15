@@ -82,10 +82,12 @@ rmarkdown htmltools htmlwidgets plotly captioner pander tinytex future
 DBI ROracle dbplyr survey srvyr fredr sf mapview comlandr
 ```
 
-Two are not plain CRAN installs:
+Three are not plain CRAN installs:
 
 - **`wham`** is pinned to a specific commit and loaded from a hard-coded library path — `fit_BSB_WHAM.R:26,32` reference `timjmiller/wham@e7bd16e` (v2.1.0.9005) under a personal `AppData` path. **You will need to change that `lib.loc` to your own.**
 - **`comlandr`** and **`betacal`** are likewise not on the default CRAN path for all users.
+- **`vip`** we initially used a 0.4.X flavor of vip. vip was removed from CRAN and is now on R-universe https://bgreenwell.github.io/vip/index.html.  Download and install [0.4.6](https://cran.r-project.org/src/contrib/Archive/vip/).
+
 
 **Stata** — `folder_setup_globals.do:3` declares `version 15.1`, but `bsb_size_classifications.do` and `bsb_size_classifications_V2.do` use `collect`, which requires **Stata 17+**. Treat 17 as the floor for the analysis chain.
 
