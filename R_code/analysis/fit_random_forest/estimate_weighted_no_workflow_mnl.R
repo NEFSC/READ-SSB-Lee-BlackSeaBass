@@ -129,7 +129,7 @@ test_data  <- testing(data_split)
 
 rm(data_split)
 
-train_data_orig<-train_data %>%
+train_data<-train_data %>%
   mutate(state=forcats::fct_drop(state),
          LagSharePoundsSmall = replace_na(LagSharePoundsSmall, 0),
          LagSharePoundsMedium = replace_na(LagSharePoundsMedium, 0),
@@ -137,7 +137,7 @@ train_data_orig<-train_data %>%
          LagSharePoundsJumbo = replace_na(LagSharePoundsJumbo, 0)
          )
 
-test_data_orig<-test_data %>%
+test_data<-test_data %>%
   mutate(state=forcats::fct_drop(state),
          LagSharePoundsSmall = replace_na(LagSharePoundsSmall, 0),
          LagSharePoundsMedium = replace_na(LagSharePoundsMedium, 0),
