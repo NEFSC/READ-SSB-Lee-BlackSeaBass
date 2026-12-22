@@ -23,8 +23,21 @@ if (modeltype=="standard"){
   best_param_pattern<-glue("BSB_ranger_nocluster_best_params")
   prepped_recipe<-glue("BSB_ranger_nocluster_prepped_recipe")
   calib_data_pattern<-glue("BSB_ranger_nocluster_calib_preds")
+
+  } else if (modeltype=="mnl"){
+  data_pattern<-"nocluster_data_split"
+  tuning_pattern<-"BSB_ranger_nocluster_tune"
+  final_pattern<-"BSB_mnl_results"
+    
+  } else if (modeltype=="TESTmnl"){
+    data_pattern<-"nocluster_data_split"
+    tuning_pattern<-"BSB_ranger_nocluster_tune"
+    final_pattern<-"TESTBSB_mnl_results"
   
-  
+  }  else if (modeltype=="mnlW"){
+      data_pattern<-"nocluster_data_split"
+      tuning_pattern<-"BSB_ranger_nocluster_tune"
+      final_pattern<-"BSB_Wmnl_results"
   
 } else if (modeltype=="TESTnocluster"){
   data_pattern<-"TEST_nocluster_data_split"
@@ -34,7 +47,7 @@ if (modeltype=="standard"){
   best_param_pattern<-glue("TEST_BSB_ranger_nocluster_best_params")
   prepped_recipe<-glue("TEST_BSB_ranger_nocluster_prepped_recipe")
   calib_data_pattern<-glue("TEST_BSB_ranger_nocluster_calib_preds")
-  
+
   
   
 }else {
