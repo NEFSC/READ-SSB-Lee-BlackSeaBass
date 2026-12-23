@@ -4,20 +4,19 @@
 # and nnet on 4 classes WITHOUT Clustering
 # on DLRID for the validation. Unclassified are excluded.
 
-# Although a little convoluted, it's nice to reuse the exiting tidymodels recipe 
-# and workflow. This ensures that the data processing doesn't change accidentally
+# Although a little convoluted, it's nice to reuse the exiting tidymodels recipe. 
+# This ensures that the data processing doesn't change accidentally
 # it also gives access to the yardstick outputs.
 
-# I expand the dataset with uncount, because nnet cannot handle case_weights
-
+# nnet::multinom() can handle weights, but parsnip says it doesn't. I'm not sure if I can
+# pass in weights as an argument, so I'll just fit outside a workflow. It's less of a deal 
 # Inputs:
 #  - data_split (from tune_randomforest_nocluster.R)
 #  - BSB.Classification.Recipe.R
-#  - BSB.Workflow.Setup.R
 
 # Outputs:
-#  - final_fit results
-#  - variable importance
+#  - final_fit results (recipe and estimatino results stored in a list)
+#  - 
 ###############################################################################  
 
 library("here")
@@ -150,19 +149,16 @@ train_data<-train_data %>%
   select(-c(price,priceR_CPI, dlrid, myl_id))
 
 
-#train_data_orig$rand<-runif(nrow(train_data))
+train_raw_rows<-nrow(train_data)
 
-#train_data_orig<-train_data_orig %>%
-#  dplyr::filter(rand<=testing_fraction)%>%
-#  select(-rand)
+train_pounds<-train_data %>%
+  summarise(pounds=sum(lndlb, na.rm=TRUE)) %>%
+  mutate(pounds=round(pounds/1000000, digits=3)) %>%
+  pull(pounds)
 
-train_raw_rows<-nrow(train_data_orig)
+message(glue("Train data had {train_raw_rows} rows (transaction) and {train_pounds} M lbs."))
 
-train_expand_rows<-nrow(train_data)
-
-message(glue("Train data had {train_raw_rows} rows (transaction)."))
-
-message(glue("Expanded data has {train_expand_rows} rows (pounds)."))
+message(glue("Train data has {train_pounds} rows (pounds)."))
 
 
 # # Recipe definition
@@ -173,7 +169,8 @@ source(here("R_code", "analysis", "fit_random_forest", "BSB.Classification.Recip
 
 # Un-order ordered factors so model.matrix() uses treatment contrasts (i.year analogue)
 mnl_recipe <- BSB.Classification.Recipe %>%
-  step_unorder(all_ordered_predictors())
+  step_unorder(all_ordered_predictors()) %>%
+  step_normalize(all_numeric_predictors())
 
 # nnet::multinom() optimizer controls
 # NOTE: defaults are maxit = 100, reltol = 1e-8, MaxNWts = 1000
@@ -214,7 +211,6 @@ baked_test <- bake(
 message("Fitting a model 1 with prices")
 
 # decay = 0 is the unpenalized MLE (parsnip's penalty = 0)
-# trace = FALSE matches parsnip's default; set TRUE to print optimizer progress
 mnl_engine <- nnet::multinom(
   market_desc ~ .,
   data = baked_train,
@@ -224,11 +220,17 @@ mnl_engine <- nnet::multinom(
   weights=lndlb,
   reltol = nnet_reltol,
   MaxNWts = nnet_maxnwts,
-  trace = FALSE
+  trace = TRUE # set to FALSE to supress the optimizer progress
 )
 
 # 0 = converged; 1 = hit maxit (raise nnet_maxit and refit)
 print(mnl_engine$convergence)
+
+if(mnl_engine$convergence==1){
+  message("We hit the max iterations without converging. Optimum not achieved.")
+  message("Consider rescaling some variables and re-fitting (step_center() or step_normalize()")
+  message("Examine the likliehood")
+}
 print(summary(mnl_engine))
 
 
