@@ -164,9 +164,10 @@ train_data<-train_data %>%
 # and predictor variables.
 source(here("R_code","analysis","fit_random_forest","BSB.Classification.Recipe.R"))
 
-# un-order
+# un-order and normalize to speed up fit.
 mnl_recipe <- BSB.Classification.Recipe %>%
-  step_unorder(all_ordered_predictors())
+  step_unorder(all_ordered_predictors()) %>%
+  step_normalize(all_numeric_predictors())
 
 
 
