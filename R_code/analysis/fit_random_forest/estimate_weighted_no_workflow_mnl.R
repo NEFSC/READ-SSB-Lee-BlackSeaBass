@@ -50,7 +50,7 @@ conflicts_prefer(recipes::fixed())
 conflicts_prefer(recipes::step())
 conflicts_prefer(viridis::viridis_pal())
 conflicts_prefer(vip::vi)
-here::i_am("R_code/analysis/fit_random_forest/estimate_weighted_no_workmnl.R")
+here::i_am("R_code/analysis/fit_random_forest/estimate_weighted_no_workflow_mnl.R")
 
 # Set these two to control the size of the dataset. Useful for making sure code 
 # works.
@@ -130,6 +130,7 @@ rm(data_split)
 
 train_data<-train_data %>%
   mutate(state=forcats::fct_drop(state),
+         weight_col = hardhat::frequency_weights(lndlb),
          LagSharePoundsSmall = replace_na(LagSharePoundsSmall, 0),
          LagSharePoundsMedium = replace_na(LagSharePoundsMedium, 0),
          LagSharePoundsLarge = replace_na(LagSharePoundsLarge, 0),
@@ -138,6 +139,7 @@ train_data<-train_data %>%
 
 test_data<-test_data %>%
   mutate(state=forcats::fct_drop(state),
+         weight_col = hardhat::frequency_weights(lndlb),
          LagSharePoundsSmall = replace_na(LagSharePoundsSmall, 0),
          LagSharePoundsMedium = replace_na(LagSharePoundsMedium, 0),
          LagSharePoundsLarge = replace_na(LagSharePoundsLarge, 0),
@@ -158,8 +160,6 @@ train_pounds<-train_data %>%
 
 message(glue("Train data had {train_raw_rows} rows (transaction) and {train_pounds} M lbs."))
 
-message(glue("Train data has {train_pounds} rows (pounds)."))
-
 
 # # Recipe definition
 # 
@@ -169,6 +169,7 @@ source(here("R_code", "analysis", "fit_random_forest", "BSB.Classification.Recip
 
 # Un-order ordered factors so model.matrix() uses treatment contrasts (i.year analogue)
 mnl_recipe <- BSB.Classification.Recipe %>%
+  
   step_unorder(all_ordered_predictors()) %>%
   step_normalize(all_numeric_predictors())
 
@@ -197,27 +198,32 @@ baked_train <- bake(
   mnl_prepped,
   new_data = train_data,
   all_outcomes(),
-  all_predictors()
-)
+  all_predictors(),
+  has_role("case_weights")
+) %>%
+  mutate(weight_col = as.double(weight_col))
+
 
 baked_test <- bake(
   mnl_prepped,
   new_data = test_data,
   all_outcomes(),
-  all_predictors()
-)
+  all_predictors(),
+  has_role("case_weights")
+) %>%
+  mutate(weight_col = as.double(weight_col))
 
 
 message("Fitting a model 1 with prices")
-
 # decay = 0 is the unpenalized MLE (parsnip's penalty = 0)
+
 mnl_engine <- nnet::multinom(
-  market_desc ~ .,
+  market_desc ~ . - weight_col,
   data = baked_train,
   decay = 0,
-  Hess = TRUE,
+  Hess = FALSE,
   maxit = nnet_maxit,
-  weights=lndlb,
+  weights=weight_col,
   reltol = nnet_reltol,
   MaxNWts = nnet_maxnwts,
   trace = TRUE # set to FALSE to supress the optimizer progress
@@ -244,9 +250,6 @@ write_rds(
 
 message("Finished fitting a model 1 with prices")
 
-#Not currently used for training, but keeping it around
-class_and_probs_metrics <- metric_set(brier_class,mn_log_loss, roc_auc)
-
 
 ################################################################################
 # predict in and out of sample for the unweighted models
@@ -265,7 +268,7 @@ prob_names <- paste0(".pred_", colnames(train_prob_mat))
 train_preds <- train_prob_mat %>%
   as_tibble() %>%
   rename_with(\(x) paste0(".pred_", x)) %>%
-  bind_cols(train_data %>% select(c(market_desc, lndlb)))
+  bind_cols(train_data %>% select(c(market_desc, weight_col)))
 
 # yardstick drops NA rows silently (na_rm = TRUE), so stop here instead
 stopifnot(
@@ -287,10 +290,10 @@ stopifnot(identical(colnames(test_prob_mat), levels(test_data$market_desc)))
 test_preds <- test_prob_mat %>%
   as_tibble() %>%
   rename_with(\(x) paste0(".pred_", x)) %>%
-  bind_cols(test_data %>% select(c(market_desc, lndlb)))
+  bind_cols(test_data %>% select(c(market_desc, weight_cod)))
 
 test_metrics <- test_preds %>%
-  class_and_probs_metrics(truth = market_desc, all_of(prob_names), case_weights=lndlb) %>%
+  class_and_probs_metrics(truth = market_desc, all_of(prob_names), case_weights=weight_col) %>%
   mutate(
     sample = "test",
     weight = "yes"
@@ -311,7 +314,7 @@ message("Plotting ROC curves")
 ################################################################################
 # plot ROC curves
 ################################################################################
-p<-roc_curve(train_preds,truth=market_desc, case_weights=lndlb,
+p<-roc_curve(train_preds,truth=market_desc, case_weights=weight_col,
           any_of(prob_names)
 ) %>% autoplot()
 
@@ -322,7 +325,7 @@ ggsave(here("results","mnl",glue("roc_train_W_{modeltype}{mnl_fit_vintage}.pdf")
        units  = "mm",
        device = cairo_pdf)
 
-p<-roc_curve(test_preds,truth=market_desc, case_weights=lndlb,
+p<-roc_curve(test_preds,truth=market_desc, case_weights=weight_col,
              any_of(prob_names)
 ) %>% autoplot()
 
@@ -342,8 +345,10 @@ ggsave(here("results","mnl",glue("roc_test_W_{modeltype}{mnl_fit_vintage}.pdf"))
 # Fit a model without Prices
 ################################################################################
 ################################################################################
-mnl_recipe.short <-mnl_recipe %>%
-  step_rm(Price_Diff_J, Price_Diff_L, Price_Diff_M)
+mnl_recipe.short <- BSB.Classification.Recipe %>%
+  step_rm(Price_Diff_J, Price_Diff_L, Price_Diff_M) %>%
+  step_unorder(all_ordered_predictors()) %>%
+  step_normalize(all_numeric_predictors())
 
 mnl_prepped <- prep(mnl_recipe.short, training = train_data, retain = FALSE)
 
@@ -351,25 +356,31 @@ baked_train <- bake(
   mnl_prepped,
   new_data = train_data,
   all_outcomes(),
-  all_predictors()
+  all_predictors(),
+  has_role("case_weights")
+) %>%
+  mutate(weight_col = as.double(weight_col)
 )
 
 baked_test <- bake(
   mnl_prepped,
   new_data = test_data,
   all_outcomes(),
-  all_predictors()
+  all_predictors(),
+  has_role("case_weights")
+) %>%
+  mutate(weight_col = as.double(weight_col)
 )
 
 # decay = 0 is the unpenalized MLE (parsnip's penalty = 0)
 # trace = FALSE matches parsnip's default; set TRUE to print optimizer progress
 mnl_engine.short <- nnet::multinom(
-  market_desc ~ .,
+  market_desc ~ . - weight_col,
   data = baked_train,
   decay = 0,
   Hess = TRUE,
   maxit = nnet_maxit,
-  weights=lndlb,
+  weights=weight_col,
   reltol = nnet_reltol,
   MaxNWts = nnet_maxnwts,
   trace = FALSE
@@ -407,7 +418,7 @@ prob_names <- paste0(".pred_", colnames(train_prob_mat))
 train_preds <- train_prob_mat %>%
   as_tibble() %>%
   rename_with(\(x) paste0(".pred_", x)) %>%
-  bind_cols(train_data %>% select(c(market_desc, lndlb)))
+  bind_cols(train_data %>% select(c(market_desc, weight_col)))
 
 # yardstick drops NA rows silently (na_rm = TRUE), so stop here instead
 stopifnot(
@@ -416,7 +427,7 @@ stopifnot(
 )
 
 train_metrics.short <- train_preds %>%
-  class_and_probs_metrics(truth = market_desc, all_of(prob_names)) %>%
+  class_and_probs_metrics(truth = market_desc, all_of(prob_names), case_weights=weight_col) %>%
   mutate(
     sample = "train",
     weight = "yes"
@@ -429,10 +440,10 @@ stopifnot(identical(colnames(test_prob_mat), levels(test_data$market_desc)))
 test_preds <- test_prob_mat %>%
   as_tibble() %>%
   rename_with(\(x) paste0(".pred_", x)) %>%
-  bind_cols(test_data %>% select(c(market_desc, lndlb)))
+  bind_cols(test_data %>% select(c(market_desc, weight_col)))
 
 test_metrics.short <- test_preds %>%
-  class_and_probs_metrics(truth = market_desc, all_of(prob_names), case_weights=lndlb) %>%
+  class_and_probs_metrics(truth = market_desc, all_of(prob_names), case_weights=weight_col) %>%
   mutate(
     sample = "test",
     weight = "yes"
@@ -453,7 +464,7 @@ message("Plotting ROC curves")
 ################################################################################
 # plot ROC curves
 ################################################################################
-p<-roc_curve(train_preds,truth=market_desc, case_weights=lndlb,
+p<-roc_curve(train_preds,truth=market_desc, case_weights=weight_col,
              any_of(prob_names)
 ) %>% autoplot()
 
@@ -464,7 +475,7 @@ ggsave(here("results","mnl",glue("roc_train_shortW_{modeltype}{mnl_fit_vintage}.
        units  = "mm",
        device = cairo_pdf)
 
-p<-roc_curve(test_preds,truth=market_desc, case_weights=lndlb,
+p<-roc_curve(test_preds,truth=market_desc, case_weights=weight_col,
              any_of(prob_names)
 ) %>% autoplot()
 
