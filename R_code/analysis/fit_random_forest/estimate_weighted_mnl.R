@@ -51,7 +51,7 @@ conflicts_prefer(recipes::fixed())
 conflicts_prefer(recipes::step())
 conflicts_prefer(viridis::viridis_pal())
 conflicts_prefer(vip::vi)
-here::i_am("R_code/analysis/fit_random_forest/estimate_mnl.R")
+here::i_am("R_code/analysis/fit_random_forest/estimate_weighted_mnl.R")
 
 # Set these two to control the size of the dataset. Useful for making sure code 
 # works.
@@ -168,7 +168,12 @@ train_raw_rows<-nrow(train_data_orig)
 
 train_expand_rows<-nrow(train_data)
 
-message(glue("Train data had {train_raw_rows} rows (transaction)."))
+train_pounds<-train_data_orig %>%
+  summarise(pounds=sum(lndlb, na.rm=TRUE)) %>%
+  mutate(pounds=round(pounds/1000000, digits=3)) %>%
+  pull(pounds)
+
+message(glue("Train data had {train_raw_rows} rows (transaction) and {train_pounds} M lbs."))
 
 message(glue("Expanded data has {train_expand_rows} rows (pounds)."))
 
@@ -181,7 +186,8 @@ source(here("R_code","analysis","fit_random_forest","BSB.Classification.Recipe.R
 
 # un-order
 mnl_recipe <- BSB.Classification.Recipe %>%
-  step_unorder(all_ordered_predictors())
+  step_unorder(all_ordered_predictors()) %>%
+  step_normalize(all_numeric_predictors())
 
 
 
