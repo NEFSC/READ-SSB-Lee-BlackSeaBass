@@ -50,7 +50,7 @@ conflicts_prefer(recipes::fixed())
 conflicts_prefer(recipes::step())
 conflicts_prefer(viridis::viridis_pal())
 conflicts_prefer(vip::vi)
-here::i_am("R_code/analysis/fit_random_forest/estimate_mnl.R")
+here::i_am("R_code/analysis/fit_random_forest/estimate_weighted_no_workmnl.R")
 
 # Set these two to control the size of the dataset. Useful for making sure code 
 # works.
